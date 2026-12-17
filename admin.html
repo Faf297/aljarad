@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة الإدارة - شركة الجراد</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    .admin-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 2rem;
+    }
+    @media (min-width: 800px) {
+      .admin-grid {
+        grid-template-columns: 1fr 1.2fr;
+        align-items: start;
+      }
+    }
+    .panel {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 1.4rem;
+      box-shadow: var(--shadow);
+      border-top: 3px solid var(--brown-dark);
+    }
+    .panel h2 {
+      color: var(--brown-dark);
+      margin-bottom: 1rem;
+      font-size: 1.2rem;
+    }
+    .panel .form-group input,
+    .panel .form-group select,
+    .panel .form-group textarea {
+      background: #faf7f2;
+      color: var(--text-main);
+      border-color: #d6c8b7;
+    }
+    .panel .form-group label {
+      color: var(--brown-dark);
+      font-weight: 600;
+    }
+    .list-item {
+      border: 1px solid #ece3d5;
+      border-radius: 10px;
+      padding: 0.9rem;
+      margin-bottom: 0.75rem;
+      background: #fffdfb;
+    }
+    .list-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.35rem;
+    }
+    .actions {
+      display: flex;
+      gap: 0.4rem;
+      margin-top: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .btn-sm {
+      padding: 0.35rem 0.7rem;
+      border-radius: 7px;
+      border: none;
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-family: inherit;
+    }
+    .btn-green {
+      background: var(--green-accent);
+      color: #fff;
+    }
+    .btn-danger {
+      background: #b91c1c;
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+
+  <header class="hero">
+    <span class="badge">إدارة المتجر والطلبات</span>
+    <h1>لوحة تحكم شركة الجراد</h1>
+    <p>إضافة المنتجات الطازجة، تحديث التوفر، ومتابعة طلبات الزبائن والتوريد</p>
+  </header>
+
+  <main class="container">
+    <div class="admin-grid">
+
+      <!-- 1. إضافة منتج جديد -->
+      <section class="panel">
+        <h2>إضافة صنف جديد</h2>
+        <form id="productForm">
+          <div class="form-group">
+            <label for="pName">اسم الصنف</label>
+            <input type="text" id="pName" required placeholder="مثال: خبز بر طازج / كرواسون" />
+          </div>
+
+          <div class="form-group">
+            <label for="pCategory">القسم</label>
+            <select id="pCategory">
+              <option value="مخبوزات">مخبوزات</option>
+              <option value="حلويات">حلويات</option>
+              <option value="معجنات">معجنات</option>
+              <option value="توريد">توريد</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="pPrice">السعر (ر.س)</label>
+            <input type="number" step="0.01" min="0" id="pPrice" required placeholder="0.00" />
+          </div>
+
+          <div class="form-group">
+            <label for="pDesc">وصف مختصر</label>
+            <textarea id="pDesc" rows="2" placeholder="وصف قصير للصنف..."></textarea>
+          </div>
+
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="pAvailable" checked style="width:auto; margin-left:6px;" />
+              متوفر حالياً
+            </label>
+          </div>
+
+          <button type="submit" class="btn-gold">حفظ الصنف</button>
+          <div id="pMsg" class="form-msg" style="color: var(--green-accent);"></div>
+        </form>
+
+        <hr style="margin: 1.5rem 0; border: none; border-top: 1px solid #ece3d5;" />
+
+        <h2>الأصناف الحالية</h2>
+        <div id="adminProductsList">جاري التحميل...</div>
+      </section>
+
+      <!-- 2. الطلبات وطلبات التوريد -->
+      <section class="panel">
+        <h2>الطلبات وطلبات التوريد الواردة</h2>
+        <div id="ordersList">جاري التحميل...</div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer>
+    <p><a href="index.html">العودة إلى صفحة الزبون الرئيسية</a></p>
+  </footer>
+
+  <script>
+    // ضعي نفس بيانات مشروعك من Supabase هنا:
+    const SUPABASE_URL = "https://ppxaedkaqzoatdptdqrx.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_Lz6x-3PlG8maNE6joq9gAQ_qkDMt7uo";
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // إضافة منتج جديد
+    document.getElementById("productForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById("pMsg");
+      msg.textContent = "جاري الحفظ...";
+
+      const item = {
+        name: document.getElementById("pName").value.trim(),
+        category: document.getElementById("pCategory").value,
+        price: parseFloat(document.getElementById("pPrice").value),
+        description: document.getElementById("pDesc").value.trim(),
+        is_available: document.getElementById("pAvailable").checked
+      };
+
+      const { error } = await db.from("bakery_products").insert([item]);
+
+      if (error) {
+        msg.style.color = "#b91c1c";
+        msg.textContent = "تعذّر حفظ الصنف.";
+        console.error(error);
+        return;
+      }
+
+      msg.style.color = "#1f7a5c";
+      msg.textContent = "تمت إضافة الصنف بنجاح!";
+      e.target.reset();
+      document.getElementById("pAvailable").checked = true;
+      loadAdminProducts();
+    });
+
+    // تحميل الأصناف في لوحة الإدارة
+    async function loadAdminProducts() {
+      const box = document.getElementById("adminProductsList");
+      const { data, error } = await db
+        .from("bakery_products")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        box.innerHTML = "<p>تعذّر تحميل الأصناف.</p>";
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        box.innerHTML = "<p>لا توجد أصناف مضافة بعد.</p>";
+        return;
+      }
+
+      box.innerHTML = data.map(p => `
+        <div class="list-item">
+          <div class="list-item-top">
+            <strong>${p.name}</strong>
+            <span class="product-status ${p.is_available ? "" : "unavailable"}">
+              ${p.is_available ? "متوفر" : "غير متوفر"}
+            </span>
+          </div>
+          <div style="font-size: 0.85rem; color: var(--text-muted);">
+            ${p.category} • ${Number(p.price).toFixed(2)} ر.س
+          </div>
+          <div class="actions">
+            <button class="btn-sm btn-green" onclick="toggleAvailability('${p.id}', ${!p.is_available})">
+              تغيير التوفر
+            </button>
+            <button class="btn-sm btn-danger" onclick="deleteProduct('${p.id}')">
+              حذف
+            </button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // تبديل حالة التوفر
+    async function toggleAvailability(id, nextState) {
+      await db.from("bakery_products").update({ is_available: nextState }).eq("id", id);
+      loadAdminProducts();
+    }
+
+    // حذف صنف
+    async function deleteProduct(id) {
+      await db.from("bakery_products").delete().eq("id", id);
+      loadAdminProducts();
+    }
+
+    // تحميل الطلبات
+    async function loadOrders() {
+      const box = document.getElementById("ordersList");
+      const { data, error } = await db
+        .from("bakery_orders")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        box.innerHTML = "<p>تعذّر تحميل الطلبات.</p>";
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        box.innerHTML = "<p>لا توجد طلبات واردة حالياً.</p>";
+        return;
+      }
+
+      box.innerHTML = data.map(o => `
+        <div class="list-item">
+          <div class="list-item-top">
+            <strong>${o.customer_name}</strong>
+            <span class="product-category">${o.order_type}</span>
+          </div>
+          <div style="font-size: 0.88rem; margin-bottom: 0.3rem;">
+            الجوال: <strong>${o.phone}</strong> ${o.pickup_time ? `• الوقت: ${o.pickup_time}` : ""}
+          </div>
+          <p style="font-size: 0.9rem; color: var(--brown-dark);">${o.order_details}</p>
+          <div class="actions">
+            <button class="btn-sm btn-danger" onclick="deleteOrder('${o.id}')">حذف الطلب</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // حذف طلب
+    async function deleteOrder(id) {
+      await db.from("bakery_orders").delete().eq("id", id);
+      loadOrders();
+    }
+
+    loadAdminProducts();
+    loadOrders();
+  </script>
+</body>
+</html>

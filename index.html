@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>شركة الجراد لصناعة المخبوزات والحلويات</title>
+  <!-- خط تجوال من Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <!-- ملف التنسيق المشترك -->
+  <link rel="stylesheet" href="style.css" />
+  <!-- مكتبة Supabase -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+  <!-- الهيدر -->
+<header class="jarad-header">
+  <div class="jarad-header-inner">
+    <div class="jarad-brand-ar">
+      <span class="jarad-title-ar">شركة الجراد</span>
+      <span class="jarad-sub-ar">لصناعة المخبوزات والحلويات</span>
+    </div>
+
+    <div class="jarad-badge-center">
+      <div class="jarad-ring">
+        <span class="jarad-ring-top">AL JARAD</span>
+        <span class="jarad-ring-year">SINCE 1986</span>
+        <span class="jarad-ring-bot">للخبز الطازج والحلويات</span>
+      </div>
+    </div>
+
+    <div class="jarad-brand-en" dir="ltr">
+      <span class="jarad-title-en">AL-JARAD</span>
+      <span class="jarad-sub-en">COMPANY</span>
+    </div>
+  </div>
+</header>
+  <main class="container">
+    <!-- قسم المنيو والمنتجات -->
+    <section>
+      <h2 class="section-title">قائمة المنتجات الطازجة</h2>
+
+      <!-- أزرار الفلترة -->
+      <div class="filters" id="filters">
+        <button class="filter-btn active" data-category="الكل">الكل</button>
+        <button class="filter-btn" data-category="مخبوزات">مخبوزات</button>
+        <button class="filter-btn" data-category="حلويات">حلويات</button>
+        <button class="filter-btn" data-category="معجنات">معجنات</button>
+        <button class="filter-btn" data-category="توريد">توريد</button>
+      </div>
+
+      <!-- شبكة عرض المنتجات -->
+      <div class="products-grid" id="productsGrid">
+        <p>جاري تحميل المنتجات...</p>
+      </div>
+    </section>
+
+    <!-- قسم إرسال طلب أو توريد -->
+    <section class="order-section" id="order">
+      <h2>اطلب مسبقاً أو اطلب توريداً يومياً</h2>
+      <p>سجّل طلبك وسيتواصل معك فريق شركة الجراد لتأكيد التجهيز والاستلام أو التوصيل.</p>
+
+      <form id="orderForm">
+        <div class="form-group">
+          <label for="customerName">الاسم / اسم المحل</label>
+          <input type="text" id="customerName" required placeholder="مثال: أحمد الشهري" />
+        </div>
+
+        <div class="form-group">
+          <label for="phone">رقم الجوال</label>
+          <input type="tel" id="phone" required placeholder="مثال: 05XXXXXXXX" />
+        </div>
+
+        <div class="form-group">
+          <label for="orderType">نوع الطلب</label>
+          <select id="orderType">
+            <option value="طلب فردي">طلب فردي / مناسبة</option>
+            <option value="توريد يومي">توريد يومي / كميات للمحلات</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="pickupTime">وقت الاستلام أو التوصيل المفضل</label>
+          <input type="text" id="pickupTime" placeholder="مثال: غداً الساعة 7 صباحاً" />
+        </div>
+
+        <div class="form-group">
+          <label for="orderDetails">تفاصيل الطلب</label>
+          <textarea id="orderDetails" rows="3" required placeholder="اكتب الأصناف والكميات المطلوبة..."></textarea>
+        </div>
+
+        <button type="submit" class="btn-gold">إرسال الطلب</button>
+        <div id="formMsg" class="form-msg"></div>
+      </form>
+    </section>
+  </main>
+
+  <footer>
+    <p>شركة الجراد لصناعة المخبوزات والحلويات • محايل عسير</p>
+    <p style="margin-top: 0.4rem;">
+      <a href="admin.html">الدخول إلى لوحة الإدارة</a>
+    </p>
+  </footer>
+
+  <script>
+    
+    const SUPABASE_URL =  "https://ppxaedkaqzoatdptdqrx.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_Lz6x-3PlG8maNE6joq9gAQ_qkDMt7uo";
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let allProducts = [];
+
+    // 2. جلب المنتجات من قاعدة البيانات
+    async function loadProducts() {
+      const grid = document.getElementById("productsGrid");
+      const { data, error } = await db
+        .from("bakery_products")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        grid.innerHTML = "<p>حدث خطأ أثناء تحميل المنتجات. تأكدي من رابط ومفتاح Supabase.</p>";
+        console.error(error);
+        return;
+      }
+
+      allProducts = data || [];
+      renderProducts("الكل");
+    }
+
+    // 3. عرض المنتجات مع الفلترة
+    function renderProducts(category) {
+      const grid = document.getElementById("productsGrid");
+      const filtered = category === "الكل"
+        ? allProducts
+        : allProducts.filter(item => item.category === category);
+
+      if (filtered.length === 0) {
+        grid.innerHTML = "<p>لا توجد منتجات في هذا القسم حالياً.</p>";
+        return;
+      }
+
+      grid.innerHTML = filtered.map(item => `
+        <article class="product-card">
+          <div>
+            <div class="product-header">
+              <span class="product-category">${item.category}</span>
+              <span class="product-status ${item.is_available ? "" : "unavailable"}">
+                ${item.is_available ? "متوفر" : "غير متوفر"}
+              </span>
+            </div>
+            <h3>${item.name}</h3>
+            <p>${item.description || ""}</p>
+          </div>
+          <div class="product-price">${Number(item.price).toFixed(2)} ر.س</div>
+        </article>
+      `).join("");
+    }
+
+    // 4. تفعيل أزرار الفلترة
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderProducts(btn.dataset.category);
+      });
+    });
+
+    // 5. إرسال طلب جديد إلى جدول bakery_orders
+    document.getElementById("orderForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById("formMsg");
+      msg.textContent = "جاري إرسال الطلب...";
+
+      const newOrder = {
+        customer_name: document.getElementById("customerName").value.trim(),
+        phone: document.getElementById("phone").value.trim(),
+        order_type: document.getElementById("orderType").value,
+        pickup_time: document.getElementById("pickupTime").value.trim(),
+        order_details: document.getElementById("orderDetails").value.trim(),
+        status: "جديد"
+      };
+
+      const { error } = await db.from("bakery_orders").insert([newOrder]);
+
+      if (error) {
+        msg.style.color = "#fca5a5";
+        msg.textContent = "تعذّر إرسال الطلب، حاول مرة أخرى.";
+        console.error(error);
+        return;
+      }
+
+      msg.style.color = "#86efac";
+      msg.textContent = "تم استلام طلبك بنجاح! سيتواصل معك فريق شركة الجراد قريباً.";
+      e.target.reset();
+    });
+
+    // تشغيل جلب المنتجات عند فتح الصفحة
+    loadProducts();
+  </script>
+</body>
+</html>
