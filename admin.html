@@ -58,6 +58,19 @@
       gap: 0.5rem;
       margin-bottom: 0.35rem;
     }
+    .admin-thumb {
+      width: 64px;
+      height: 64px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid #ece3d5;
+      flex-shrink: 0;
+    }
+    .item-with-img {
+      display: flex;
+      gap: 0.75rem;
+      align-items: flex-start;
+    }
     .actions {
       display: flex;
       gap: 0.4rem;
@@ -123,6 +136,11 @@
           </div>
 
           <div class="form-group">
+            <label for="pImage">صورة الصنف (اختياري)</label>
+            <input type="file" id="pImage" accept="image/*" />
+          </div>
+
+          <div class="form-group">
             <label>
               <input type="checkbox" id="pAvailable" checked style="width:auto; margin-left:6px;" />
               متوفر حالياً
@@ -153,29 +171,86 @@
   </footer>
 
   <script>
-    // ضعي نفس بيانات مشروعك من Supabase هنا:
     const SUPABASE_URL = "https://ppxaedkaqzoatdptdqrx.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_Lz6x-3PlG8maNE6joq9gAQ_qkDMt7uo";
+    const BUCKET_NAME = "product-images";
 
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // دالة رفع الصورة إلى Supabase Storage
+    async function uploadProductImage(file) {
+      if (!file) return null;
+
+      const fileExt = file.name.split(".").pop();
+      const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${fileExt}`;
+      const filePath = `products/${fileName}`;
+
+      const { error: uploadError } = await db.storage
+        .from(BUCKET_NAME)
+        .upload(filePath, file, { upsert: false });
+
+      if (uploadError) {
+        console.error("فشل رفع الصورة:", uploadError);
+        throw uploadError;
+      }
+
+      const { data } = db.storage
+        .from(BUCKET_NAME)
+        .getPublicUrl(filePath);
+
+      return data.publicUrl;
+    }
+
+    // دالة حذف الصورة تلقائياً من Supabase Storage
+    async function deleteProductImage(imageUrl) {
+      if (!imageUrl || !imageUrl.includes(`/${BUCKET_NAME}/`)) return;
+
+      const filePath = imageUrl.split(`/${BUCKET_NAME}/`)[1]?.split("?")[0];
+      if (!filePath) return;
+
+      const { error: deleteError } = await db.storage
+        .from(BUCKET_NAME)
+        .remove([filePath]);
+
+      if (deleteError) {
+        console.error("فشل حذف الصورة من Storage:", deleteError);
+      }
+    }
 
     // إضافة منتج جديد
     document.getElementById("productForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const msg = document.getElementById("pMsg");
+      msg.style.color = "var(--green-accent)";
       msg.textContent = "جاري الحفظ...";
+
+      let imageUrl = null;
+      const imageFile = document.getElementById("pImage").files[0];
+
+      try {
+        if (imageFile) {
+          msg.textContent = "جاري رفع الصورة...";
+          imageUrl = await uploadProductImage(imageFile);
+        }
+      } catch (err) {
+        msg.style.color = "#b91c1c";
+        msg.textContent = "تعذّر رفع الصورة، تأكدي من صلاحيات التخزين.";
+        return;
+      }
 
       const item = {
         name: document.getElementById("pName").value.trim(),
         category: document.getElementById("pCategory").value,
         price: parseFloat(document.getElementById("pPrice").value),
         description: document.getElementById("pDesc").value.trim(),
-        is_available: document.getElementById("pAvailable").checked
+        is_available: document.getElementById("pAvailable").checked,
+        image_url: imageUrl
       };
 
       const { error } = await db.from("bakery_products").insert([item]);
 
       if (error) {
+        if (imageUrl) await deleteProductImage(imageUrl);
         msg.style.color = "#b91c1c";
         msg.textContent = "تعذّر حفظ الصنف.";
         console.error(error);
@@ -209,22 +284,27 @@
 
       box.innerHTML = data.map(p => `
         <div class="list-item">
-          <div class="list-item-top">
-            <strong>${p.name}</strong>
-            <span class="product-status ${p.is_available ? "" : "unavailable"}">
-              ${p.is_available ? "متوفر" : "غير متوفر"}
-            </span>
-          </div>
-          <div style="font-size: 0.85rem; color: var(--text-muted);">
-            ${p.category} • ${Number(p.price).toFixed(2)} ر.س
-          </div>
-          <div class="actions">
-            <button class="btn-sm btn-green" onclick="toggleAvailability('${p.id}', ${!p.is_available})">
-              تغيير التوفر
-            </button>
-            <button class="btn-sm btn-danger" onclick="deleteProduct('${p.id}')">
-              حذف
-            </button>
+          <div class="item-with-img">
+            ${p.image_url ? `<img src="${p.image_url}" alt="${p.name}" class="admin-thumb" />` : ""}
+            <div style="flex: 1;">
+              <div class="list-item-top">
+                <strong>${p.name}</strong>
+                <span class="product-status ${p.is_available ? "" : "unavailable"}">
+                  ${p.is_available ? "متوفر" : "غير متوفر"}
+                </span>
+              </div>
+              <div style="font-size: 0.85rem; color: var(--text-muted);">
+                ${p.category} • ${Number(p.price).toFixed(2)} ر.س
+              </div>
+              <div class="actions">
+                <button class="btn-sm btn-green" onclick="toggleAvailability('${p.id}', ${!p.is_available})">
+                  تغيير التوفر
+                </button>
+                <button class="btn-sm btn-danger" onclick="deleteProduct('${p.id}', '${p.image_url || ""}')">
+                  حذف
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       `).join("");
@@ -236,8 +316,11 @@
       loadAdminProducts();
     }
 
-    // حذف صنف
-    async function deleteProduct(id) {
+    // حذف صنف + حذف صورته تلقائياً
+    async function deleteProduct(id, imageUrl) {
+      if (imageUrl) {
+        await deleteProductImage(imageUrl);
+      }
       await db.from("bakery_products").delete().eq("id", id);
       loadAdminProducts();
     }
